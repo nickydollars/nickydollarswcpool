@@ -60,7 +60,7 @@
   .match{ position:relative; background:var(--card); border-radius:10px; box-shadow:0 1px 0 rgba(0,0,0,.04),0 6px 14px rgba(0,0,0,.18);
     color:var(--navy); align-self:center; overflow:hidden; }
   .meta{ font-family:'Oswald',sans-serif; font-size:9px; letter-spacing:.04em; color:#7a7060; padding:6px 10px 2px; text-transform:uppercase;}
-  .teambtn{ width:100%; display:flex; align-items:center; gap:9px; padding:10px 12px; font-weight:600; font-size:14.5px;
+  .teambtn{ position:relative; width:100%; display:flex; align-items:center; gap:9px; padding:10px 12px; font-weight:600; font-size:14.5px;
     border:none; background:transparent; text-align:left; cursor:pointer; border-top:1px solid #efebe0; color:var(--navy); font-family:'Inter',sans-serif;}
   .teambtn:first-of-type{ border-top:none; margin-top:2px; }
   .teambtn .flag{ font-size:17px; }
@@ -70,6 +70,10 @@
   .teambtn:disabled{ color:#b7afa0; cursor:default; font-style:italic; font-weight:500; }
   .teambtn.locked{ font-style:normal; }
   .teambtn.locked.picked{ color:var(--green-ok); background:#e7f4ec; }
+  .teambtn.correct.picked{ background:var(--gold-bright); color:var(--navy); }
+  .teambtn.showts{ padding-bottom:22px; }
+  .pick-ts{ position:absolute; right:12px; bottom:3px; font-size:9px; color:#9a917f; font-family:'Oswald',sans-serif; letter-spacing:.02em; }
+  .teambtn.correct .pick-ts{ color:#8a6a14; }
   .lock-ico{ margin-left:auto; opacity:.55; font-size:.85em; }
   .round:not(:first-child) .match::before{ content:""; position:absolute; left:-16px; top:50%; width:14px; height:1.5px; background:var(--gold); }
   .champion-col{ display:flex; align-items:center; justify-content:center; }
@@ -84,6 +88,8 @@
   table.lb th, table.lb td{ padding:11px 12px; text-align:left; font-size:14.5px; }
   table.lb th{ font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:11px; letter-spacing:.05em; color:var(--gold-bright); border-bottom:1px solid var(--line); }
   table.lb tr:nth-child(even){ background:rgba(255,255,255,0.03); }
+  table.lb tbody tr{ cursor:pointer; }
+  table.lb tbody tr:hover{ background:rgba(240,192,64,0.12); }
   .pill{ display:inline-block; background:var(--gold-bright); color:var(--navy); border-radius:20px; padding:3px 11px; font-weight:700; font-size:13.5px; }
   .small{ font-size:13px; color:rgba(246,243,234,0.55); }
 
@@ -208,6 +214,14 @@
       <thead><tr><th>#</th><th>Name</th><th>Venmo</th><th>Points</th></tr></thead>
       <tbody></tbody>
     </table>
+    <div class="small" style="margin-top:10px;">Click a name to see their full bracket. Correct picks are highlighted in yellow; each pick shows when it was made.</div>
+    <div id="lbDetailWrap" style="display:none; margin-top:18px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <strong id="lbDetailName"></strong>
+        <button class="btn btn-ghost" id="btnCloseLbDetail">Close</button>
+      </div>
+      <div class="scrollwrap"><div class="bracket" id="bracketLbDetail"></div></div>
+    </div>
   </div>
 </div>
 
@@ -359,13 +373,15 @@ function cleanPicks(picks){
     if(picks[m.id]!==a && picks[m.id]!==b) delete picks[m.id];
   });
 }
-function teamBtnHTML(matchId, code, picked, locked){
+function teamBtnHTML(matchId, code, picked, locked, correct, ts){
   if(!code) return '<button class="teambtn" disabled>TBD</button>';
   const t = TEAMS[code];
-  return '<button class="teambtn ' + (picked?'picked':'') + (locked?' locked':'') + '" ' + (locked?'disabled':'') + ' data-match="' + matchId + '" data-team="' + code + '">' +
-    '<span class="flag">' + t.f + '</span><span>' + t.n + '</span>' + (locked?'<span class="lock-ico">🔒</span>':'') + '</button>';
+  const cls = 'teambtn' + (picked?' picked':'') + (locked?' locked':'') + (correct?' correct':'') + (ts?' showts':'');
+  return '<button class="' + cls + '" ' + (locked?'disabled':'') + ' data-match="' + matchId + '" data-team="' + code + '">' +
+    '<span class="flag">' + t.f + '</span><span>' + t.n + '</span>' + (locked?'<span class="lock-ico">🔒</span>':'') +
+    (ts ? '<span class="pick-ts">' + fmtET(ts) + '</span>' : '') + '</button>';
 }
-function renderBracket(container, picks, editable){
+function renderBracket(container, picks, editable, official, pickTimestamps){
   const lockRounds = !!container._lockRounds;
   let html = '';
   ROUNDS.forEach(rd=>{
@@ -374,10 +390,12 @@ function renderBracket(container, picks, editable){
       const m = MBY[id];
       const [a,b] = getTeams(m, picks);
       const locked = lockRounds && LOCKED_ROUNDS.includes(m.round);
+      const winner = official ? official[id] : null;
+      const ts = pickTimestamps ? pickTimestamps[id] : null;
       const start = i*rd.rowSpan+1, end = start+rd.rowSpan;
       html += '<div class="match" style="grid-row:' + start + '/' + end + '">' +
-        teamBtnHTML(id, a, picks[id]===a, locked) +
-        teamBtnHTML(id, b, picks[id]===b, locked) +
+        teamBtnHTML(id, a, picks[id]===a, locked, !!(winner && picks[id]===a && winner===a), picks[id]===a?ts:null) +
+        teamBtnHTML(id, b, picks[id]===b, locked, !!(winner && picks[id]===b && winner===b), picks[id]===b?ts:null) +
         '</div>';
     });
     html += '</div></div>';
@@ -478,7 +496,15 @@ document.getElementById('btnSave').onclick = async function(){
   if(done < TOTAL_MATCHES){ setSaveMsg('msg err', 'Pick all ' + TOTAL_MATCHES + ' matchups first — you have ' + done + ' so far.'); return; }
   setSaveMsg('msg', 'Saving...');
   const now = Date.now();
-  const res = await storeSet(bracketKey(), JSON.stringify({name:name, venmo:venmo, picks: myPicks, ts: now}), true);
+  const prevRes = await storeGet(bracketKey(), true);
+  const prev = (prevRes && prevRes.value) ? JSON.parse(prevRes.value) : null;
+  const prevPicks = (prev && prev.picks) || {};
+  const prevTs = (prev && prev.pickTimestamps) || {};
+  const pickTimestamps = {};
+  MATCHES.forEach(function(m){
+    pickTimestamps[m.id] = (prevPicks[m.id] === myPicks[m.id] && prevTs[m.id]) ? prevTs[m.id] : now;
+  });
+  const res = await storeSet(bracketKey(), JSON.stringify({name:name, venmo:venmo, picks: myPicks, pickTimestamps: pickTimestamps, ts: now}), true);
   setSaveMsg(res.ok ? 'msg ok' : 'msg err', res.ok ? ('Saved! "' + name + '" locked in at ' + fmtET(now) + '.') : ('Save failed: ' + res.error));
 };
 
@@ -620,6 +646,8 @@ document.getElementById('btnSaveResults').onclick = async function(){
   if(res.ok) document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date().toLocaleString();
 };
 
+let lbEntries = [];
+let lbOfficial = {};
 async function refreshLeaderboard(){
   const status = document.getElementById('boardStatus');
   const tbody = document.querySelector('#lbTable tbody');
@@ -627,10 +655,12 @@ async function refreshLeaderboard(){
 
   const list = await storeList('bracket:', true);
   const officialRes = await storeGet('official:results', true);
-  const official = (officialRes && officialRes.value) ? (JSON.parse(officialRes.value).picks || {}) : {};
+  lbOfficial = (officialRes && officialRes.value) ? (JSON.parse(officialRes.value).picks || {}) : {};
 
   if(!list || !list.keys || list.keys.length===0){
     tbody.innerHTML = '';
+    lbEntries = [];
+    document.getElementById('lbDetailWrap').style.display = 'none';
     status.textContent = 'No brackets saved yet.';
     return;
   }
@@ -641,16 +671,29 @@ async function refreshLeaderboard(){
       const data = JSON.parse(r.value);
       let points = 0;
       MATCHES.forEach(function(m){
-        if(official[m.id] && data.picks && data.picks[m.id]===official[m.id]) points += m.pts;
+        if(lbOfficial[m.id] && data.picks && data.picks[m.id]===lbOfficial[m.id]) points += m.pts;
       });
-      entries.push({name:data.name, venmo:data.venmo, points:points});
+      entries.push({name:data.name, venmo:data.venmo, points:points, picks:data.picks || {}, pickTimestamps:data.pickTimestamps || {}});
     }
   }
   entries.sort((a,b)=>b.points-a.points);
-  tbody.innerHTML = entries.map((e,i)=>'<tr><td>'+(i+1)+'</td><td>'+e.name+'</td><td>'+e.venmo+'</td><td><span class="pill">'+e.points+'</span></td></tr>').join('');
-  status.textContent = entries.length + ' bracket' + (entries.length===1?'':'s') + ' loaded · ' + Object.keys(official).length + ' official results entered · updated ' + new Date().toLocaleTimeString();
+  lbEntries = entries;
+  tbody.innerHTML = entries.map((e,i)=>'<tr class="lb-row" data-idx="' + i + '"><td>'+(i+1)+'</td><td>'+e.name+'</td><td>'+e.venmo+'</td><td><span class="pill">'+e.points+'</span></td></tr>').join('');
+  tbody.querySelectorAll('tr.lb-row').forEach(function(tr){
+    tr.onclick = function(){
+      const entry = lbEntries[parseInt(tr.dataset.idx, 10)];
+      document.getElementById('lbDetailName').textContent = entry.name + ' — ' + entry.venmo;
+      document.getElementById('lbDetailWrap').style.display = 'block';
+      renderBracket(document.getElementById('bracketLbDetail'), entry.picks, false, lbOfficial, entry.pickTimestamps);
+      document.getElementById('lbDetailWrap').scrollIntoView({behavior:'smooth'});
+    };
+  });
+  status.textContent = entries.length + ' bracket' + (entries.length===1?'':'s') + ' loaded · ' + Object.keys(lbOfficial).length + ' official results entered · updated ' + new Date().toLocaleTimeString();
 }
 document.getElementById('btnRefreshBoard').onclick = refreshLeaderboard;
+document.getElementById('btnCloseLbDetail').onclick = function(){
+  document.getElementById('lbDetailWrap').style.display = 'none';
+};
 
 let lbPollHandle = null;
 document.querySelectorAll('.tabbtn').forEach(function(btn){
