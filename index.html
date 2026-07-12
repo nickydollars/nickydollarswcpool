@@ -84,6 +84,8 @@
   .trophy-card .blank{ margin-top:8px; font-family:'Anton',sans-serif; font-size:18px; min-height:22px; }
 
   .panelwrap{ max-width:760px; margin:30px auto 0; padding:0 20px; }
+  .lb-layout{ margin:26px auto 0; padding:0 20px; max-width:760px; }
+  .lb-col-left, .lb-col-right{ width:100%; }
   table.lb{ width:100%; border-collapse:collapse; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden; }
   table.lb th, table.lb td{ padding:11px 12px; text-align:left; font-size:14.5px; }
   table.lb th{ font-family:'Oswald',sans-serif; text-transform:uppercase; font-size:11px; letter-spacing:.05em; color:var(--gold-bright); border-bottom:1px solid var(--line); }
@@ -108,7 +110,7 @@
     header{ padding:24px 16px 18px; }
     .tabbar{ gap:6px; }
     .tabbtn{ padding:10px 14px; font-size:13px; flex:1; min-width:100px; }
-    .entrybar, .actionbar, .panelwrap{ padding:0 16px; max-width:none; width:100%; }
+    .entrybar, .actionbar, .panelwrap, .lb-layout{ padding:0 16px; max-width:none; width:100%; }
     .actionbar{ flex-direction:column; align-items:stretch; }
     .actionbar .btn{ width:100%; }
     #btnSave{ display:none; }
@@ -132,8 +134,23 @@
     .trophy-card .blank{ font-size:20px; }
 
     table.lb, table.log{ font-size:13px; }
-    table.lb th:nth-child(3), table.lb td:nth-child(3){ display:none; }
     .match{ align-self:stretch; width:100%; }
+  }
+
+  @media screen and (min-width: 881px){
+    #tab-board .lb-layout{ display:flex; align-items:flex-start; gap:20px; max-width:none; }
+    #tab-board .lb-col-left{ flex:0 0 15%; max-width:15%; }
+    #tab-board .lb-col-right{ flex:1 1 85%; min-width:0; }
+    #tab-board .lb-col-left .btn{ width:100%; font-size:11.5px; padding:10px 8px; }
+    #tab-board .lb-col-left table.lb{ font-size:11px; }
+    #tab-board .lb-col-left table.lb th, #tab-board .lb-col-left table.lb td{ padding:7px 6px; }
+    #lbDetailWrap .scrollwrap{ overflow-x:visible; padding:0; }
+    #bracketLbDetail{ grid-template-columns:repeat(7, minmax(0,1fr)); min-width:0; gap:10px; }
+    #bracketLbDetail .teambtn{ font-size:12px; padding:8px 8px; gap:6px; }
+    #bracketLbDetail .teambtn .flag{ font-size:14px; }
+    #bracketLbDetail .pick-ts{ font-size:8px; right:8px; }
+    #bracketLbDetail .col-head{ font-size:10px; }
+    #bracketLbDetail .round:not(:first-child) .match::before{ left:-10px; width:8px; }
   }
 
   @media print{
@@ -206,21 +223,26 @@
 </div>
 
 <div class="tabpanel" id="tab-board">
-  <div class="panelwrap">
-    <button class="btn btn-primary" id="btnRefreshBoard">Refresh Leaderboard</button>
-    <span class="small" id="boardStatus"></span>
-    <div class="small" style="margin-top:6px;">Official results are entered in the <strong>Admin</strong> tab — points here recalculate from whatever's saved there.</div>
-    <table class="lb" id="lbTable" style="margin-top:16px;">
-      <thead><tr><th>#</th><th>Name</th><th>Venmo</th><th>Points</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <div class="small" style="margin-top:10px;">Click a name to see their full bracket. Correct picks are highlighted in yellow; each pick shows when it was made.</div>
-    <div id="lbDetailWrap" style="display:none; margin-top:18px;">
-      <div style="display:flex; align-items:center; justify-content:space-between;">
-        <strong id="lbDetailName"></strong>
-        <button class="btn btn-ghost" id="btnCloseLbDetail">Close</button>
+  <div class="lb-layout">
+    <div class="lb-col-left">
+      <button class="btn btn-primary" id="btnRefreshBoard">Refresh Leaderboard</button>
+      <div class="small" id="boardStatus" style="margin-top:8px;"></div>
+      <div class="small" style="margin-top:6px;">Official results are entered in the <strong>Admin</strong> tab — points recalc from whatever's saved there.</div>
+      <table class="lb" id="lbTable" style="margin-top:14px;">
+        <thead><tr><th>#</th><th>Name</th><th>Pts</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="small" style="margin-top:10px;">Click a name to see their bracket. Correct picks are highlighted in yellow; each pick shows when it was made.</div>
+    </div>
+    <div class="lb-col-right">
+      <div id="lbDetailEmpty" class="small">Select a name from the leaderboard to view their full bracket here.</div>
+      <div id="lbDetailWrap" style="display:none;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+          <strong id="lbDetailName"></strong>
+          <button class="btn btn-ghost" id="btnCloseLbDetail">Close</button>
+        </div>
+        <div class="scrollwrap"><div class="bracket" id="bracketLbDetail"></div></div>
       </div>
-      <div class="scrollwrap"><div class="bracket" id="bracketLbDetail"></div></div>
     </div>
   </div>
 </div>
@@ -661,6 +683,7 @@ async function refreshLeaderboard(){
     tbody.innerHTML = '';
     lbEntries = [];
     document.getElementById('lbDetailWrap').style.display = 'none';
+    document.getElementById('lbDetailEmpty').style.display = 'block';
     status.textContent = 'No brackets saved yet.';
     return;
   }
@@ -678,11 +701,12 @@ async function refreshLeaderboard(){
   }
   entries.sort((a,b)=>b.points-a.points);
   lbEntries = entries;
-  tbody.innerHTML = entries.map((e,i)=>'<tr class="lb-row" data-idx="' + i + '"><td>'+(i+1)+'</td><td>'+e.name+'</td><td>'+e.venmo+'</td><td><span class="pill">'+e.points+'</span></td></tr>').join('');
+  tbody.innerHTML = entries.map((e,i)=>'<tr class="lb-row" data-idx="' + i + '"><td>'+(i+1)+'</td><td>'+e.name+'</td><td><span class="pill">'+e.points+'</span></td></tr>').join('');
   tbody.querySelectorAll('tr.lb-row').forEach(function(tr){
     tr.onclick = function(){
       const entry = lbEntries[parseInt(tr.dataset.idx, 10)];
       document.getElementById('lbDetailName').textContent = entry.name + ' — ' + entry.venmo;
+      document.getElementById('lbDetailEmpty').style.display = 'none';
       document.getElementById('lbDetailWrap').style.display = 'block';
       renderBracket(document.getElementById('bracketLbDetail'), entry.picks, false, lbOfficial, entry.pickTimestamps);
       document.getElementById('lbDetailWrap').scrollIntoView({behavior:'smooth'});
@@ -693,6 +717,7 @@ async function refreshLeaderboard(){
 document.getElementById('btnRefreshBoard').onclick = refreshLeaderboard;
 document.getElementById('btnCloseLbDetail').onclick = function(){
   document.getElementById('lbDetailWrap').style.display = 'none';
+  document.getElementById('lbDetailEmpty').style.display = 'block';
 };
 
 let lbPollHandle = null;
