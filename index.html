@@ -156,7 +156,7 @@
   @media print{
     @page{ size: letter landscape; margin: 0.3in; }
     body{ background:#fff; color:#111; padding:0; }
-    header .tabbar, .entrybar, .actionbar, .msg, #tab-board, #tab-results{ display:none !important; }
+    header .tabbar, .entrybar, .actionbar, .msg, #tab-board, #tab-results, #tab-official{ display:none !important; }
     #tab-pick{ display:block !important; }
     header{ background:none; border-bottom:1px solid #999; padding:2px 0 6px; }
     .eyebrow{ display:none; }
@@ -186,15 +186,21 @@
 <header>
   <div class="brandline">Nicky Dollars' World Cup Pool</div>
   <div class="eyebrow">FIFA World Cup 26 · USA · Mexico · Canada</div>
-  <h1>Round of <span>32</span></h1>
+  <h1>Final <span>Bracket</span></h1>
   <div class="tabbar">
-    <button class="tabbtn active" data-tab="pick">My Bracket</button>
+    <button class="tabbtn active" data-tab="official">Official Bracket</button>
+    <button class="tabbtn" data-tab="pick">My Bracket</button>
     <button class="tabbtn" data-tab="board">Leaderboard</button>
     <button class="tabbtn" data-tab="results">Admin</button>
   </div>
 </header>
 
-<div class="tabpanel active" id="tab-pick">
+<div class="tabpanel active" id="tab-official">
+  <div style="text-align:center; margin:18px 0 6px;"><div class="small" id="officialStatus">Loading official results...</div></div>
+  <div class="scrollwrap"><div class="bracket" id="bracketOfficial"></div></div>
+</div>
+
+<div class="tabpanel" id="tab-pick">
 
   <div class="no-screen print-only" style="display:none; text-align:center; margin-bottom:6px;">
     <span id="printWho" style="font-family:'Oswald',sans-serif; font-size:12px;"></span>
@@ -719,6 +725,27 @@ document.getElementById('btnCloseLbDetail').onclick = function(){
   document.getElementById('lbDetailWrap').style.display = 'none';
   document.getElementById('lbDetailEmpty').style.display = 'block';
 };
+
+const bracketOfficialEl = document.getElementById('bracketOfficial');
+async function loadOfficialBracket(){
+  const status = document.getElementById('officialStatus');
+  const res = await storeGet('official:results', true);
+  if(!res || !res.value){
+    renderBracket(bracketOfficialEl, {}, false);
+    status.textContent = 'Could not load the official results right now. Try refreshing the page.';
+    return;
+  }
+  let data = {};
+  try{ data = JSON.parse(res.value); }catch(e){}
+  const picks = data.picks || {};
+  renderBracket(bracketOfficialEl, picks, false, picks);
+  const champ = picks['final'] ? TEAMS[picks['final']] : null;
+  status.textContent = (champ ? 'Final \u00b7 ' + champ.f + ' ' + champ.n + ' are the 2026 World Cup champions' : 'Tournament in progress') +
+    ' \u00b7 ' + Object.keys(picks).length + ' of ' + TOTAL_MATCHES + ' results' +
+    (data.updatedAt ? ' \u00b7 last updated ' + fmtET(data.updatedAt) : '');
+}
+loadOfficialBracket();
+document.querySelector('.tabbtn[data-tab="official"]').addEventListener('click', loadOfficialBracket);
 
 let lbPollHandle = null;
 document.querySelectorAll('.tabbtn').forEach(function(btn){
